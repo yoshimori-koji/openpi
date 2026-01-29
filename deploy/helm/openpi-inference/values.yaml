@@ -1,0 +1,81 @@
+# Default values for openpi-inference
+# Simplified configuration for basic deployment
+
+replicaCount: 1
+
+image:
+  repository: us-central1-docker.pkg.dev/iret-ag-kddi-retailtech/openpi/openpi-server
+  pullPolicy: Always
+  tag: "latest"
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Server configuration
+server:
+  # Server arguments passed to serve_policy.py (tyro CLI format)
+  # Format: policy:checkpoint --policy.config=CONFIG_NAME --policy.dir=CHECKPOINT_DIR
+  args: "policy:checkpoint --policy.config=piper_1016_pi0 --policy.dir=/app/checkpoints/piper_1016_pi0/50000"
+  port: 8000
+  dataHome: "/openpi_assets"
+
+service:
+  type: ClusterIP
+  port: 8000
+
+# Node selector for GPU workloads
+# GKE: cloud.google.com/gke-accelerator: nvidia-l4
+# On-prem: accelerator: nvidia-gpu (after: kubectl label nodes <node> accelerator=nvidia-gpu)
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+# Init container configuration (conditional)
+init:
+  enabled: false
+  image:
+    repository: us-central1-docker.pkg.dev/iret-ag-kddi-retailtech/openpi/openpi-server
+    tag: "latest"
+
+# Checkpoint configuration
+# Checkpoints are NOT embedded in the image - must be mounted
+checkpoint:
+  # Enable checkpoint mounting (required for serving)
+  enabled: true
+  # Mount path inside container
+  mountPath: /app/checkpoints
+  # Choose one of the following methods:
+  # 1. PVC (Persistent Volume Claim) - for production with local storage
+  # 2. configMap - for small checkpoints
+  # 3. hostPath - for local development
+  # 4. gcs - download from GCS bucket (recommended for GKE/GDC)
+  storageMethod: "pvc"  # Options: pvc, configMap, hostPath, gcs
+  
+  # PVC configuration
+  pvc:
+    enabled: true
+    # Must exist in the cluster before deployment
+    name: "openpi-checkpoints-pvc"
+    # Size (only used if createPvc is true)
+    size: "100Gi"
+    # Create PVC automatically if it doesn't exist
+    createPvc: false
+    # Storage class
+    storageClassName: "standard"
+  
+  # GCS configuration (download via initContainer)
+  gcs:
+    # GCS bucket name (without gs:// prefix)
+    bucket: ""
+    # Path within the bucket to the checkpoint directory
+    # Example: "piper_1016_pi0/50000"
+    path: ""
+    # emptyDir size limit for downloaded checkpoints
+    sizeLimit: "50Gi"
+
+# Environment variables
+env: []
+# - name: CUSTOM_VAR
+#   value: "custom_value"

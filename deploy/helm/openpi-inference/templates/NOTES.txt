@@ -1,0 +1,24 @@
+OpenPI Inference Server has been deployed!
+
+1. Connect to the inference server using port-forward:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/openpi-inference 8000:{{ .Values.service.port }}
+
+2. Test the connection with Python client:
+
+  from openpi_client.websocket_client_policy import WebsocketClientPolicy
+  
+  client = WebsocketClientPolicy(host="localhost", port=8000)
+  
+  # Example inference
+  action_chunk = client.infer({
+    "observation/image": ...,  # resized uint8 image
+    "observation/wrist_image": ...,  # resized uint8 image
+    "observation/state": state,
+    "prompt": "pick up the fork",
+  })["actions"]
+
+3. Check deployment status:
+
+  kubectl get pods -n {{ .Release.Namespace }} -l app=openpi-inference
+  kubectl logs -n {{ .Release.Namespace }} -l app=openpi-inference

@@ -729,6 +729,51 @@ _CONFIGS = [
         num_train_steps=10,
         wandb_enabled=False,
     ),
+
+    TrainConfig(
+        name="piper_1016_pi0",
+        batch_size=4,
+        model=pi0.Pi0Config(
+            paligemma_variant="gemma_2b_lora",
+            action_expert_variant="gemma_300m_lora",
+            action_horizon=16,
+        ),
+        data=LeRobotAlohaDataConfig(
+            repo_id="1016",
+            assets=AssetsConfig(
+                assets_dir="/home/ubuntu2204/openpi/assets/piper_1016_pi0",
+                asset_id="1016",
+            ),
+            default_prompt="Grab a can and place onto the space",
+            repack_transforms=_transforms.Group(
+                inputs=[
+                    _transforms.RepackTransform(
+                        {
+                            "images": {
+                                "cam_high": "observation.images.cam_high",
+                                "cam_left_wrist": "observation.images.cam_left_wrist",
+                                "cam_right_wrist": "observation.images.cam_right_wrist",
+                            },
+                            "state": "observation.state",
+                            "actions": "action",
+                            # "prompt": "prompt"
+                        }
+                    )
+                ]
+            ),
+            base_config=DataConfig(
+                # local_files_only=True,  # Set to True for local-only datasets.
+                # prompt_from_task=True,
+            ),
+        ),
+        weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi0_base/params"),
+        num_train_steps=100_000,
+        freeze_filter=pi0.Pi0Config(
+            paligemma_variant="gemma_2b_lora",
+            action_expert_variant="gemma_300m_lora",
+        ).get_freeze_filter(),
+        ema_decay=None,
+    ),
 ]
 
 if len({config.name for config in _CONFIGS}) != len(_CONFIGS):

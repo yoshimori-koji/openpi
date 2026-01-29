@@ -84,7 +84,15 @@ class WebsocketPolicyServer:
 
 
 def _health_check(connection: _server.ServerConnection, request: _server.Request) -> _server.Response | None:
+    # Handle HTTP health checks
     if request.path == "/healthz":
         return connection.respond(http.HTTPStatus.OK, "OK\n")
-    # Continue with the normal request handling.
+    # Handle root path HTTP requests (for port-forward debugging)
+    if request.path == "/" or request.path == "":
+        return connection.respond(
+            http.HTTPStatus.OK,
+            "WebSocket Policy Server\n"
+            "Use WebSocket to connect to this server.\n"
+        )
+    # Continue with the normal WebSocket request handling.
     return None

@@ -1,0 +1,45 @@
+# OpenPI Inference Server - オンプレミス環境用 values
+# 使用方法: helm install -f values-onprem.yaml ...
+
+# イメージ設定（ローカルレジストリまたは内部レジストリを指定）
+image:
+  repository: openpi-server  # または内部レジストリのパス
+  tag: "lean-v5"
+  pullPolicy: IfNotPresent
+# サーバー設定
+server:
+  args: "policy:checkpoint --policy.config=piper_1016_pi0 --policy.dir=/app/checkpoints/piper_1016_pi0/50000"
+  port: 8000
+  dataHome: "/openpi_assets"
+# ノードセレクタ（必要に応じてカスタマイズ）
+# GPU ノード識別用ラベルを使用
+nodeSelector:
+  accelerator: "nvidia-gpu"  # kubectl label nodes worker-1 accelerator=nvidia-gpu で設定
+
+# Init container (on-prem: enable to configure custom routes)
+init:
+  enabled: true
+  image:
+    repository: openpi-server
+    tag: "lean-v5"
+
+# チェックポイント設定（hostPath を使用）
+checkpoint:
+  enabled: true
+  storageMethod: "hostPath"
+  mountPath: /app/checkpoints
+  
+  # hostPath 設定：オンプレミスのチェックポイント配置場所
+  hostPath:
+    path: /data/openpi/checkpoints  # ホストマシン上のチェックポイント配置パス
+    type: Directory
+
+# リソース設定（オンプレミスのリソース状況に応じて変更）
+resources:
+  limits:
+    nvidia.com/gpu: 1
+  requests:
+    nvidia.com/gpu: 1
+
+# 本番環境用レプリカ数
+replicaCount: 1

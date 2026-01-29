@@ -1,0 +1,67 @@
+# OpenPI Inference Server - GKE/GDC 環境用 values
+# 使用方法: 
+#   PVC の場合: helm install -f values-gke.yaml ...
+#   GCS の場合: helm install -f values-gke.yaml --set checkpoint.storageMethod=gcs --set checkpoint.gcs.bucket=your-bucket-name --set checkpoint.gcs.path=piper_1016_pi0/50000 ...
+
+replicaCount: 1
+
+# イメージ設定（Artifact Registry）
+image:
+  repository: us-central1-docker.pkg.dev/iret-ag-kddi-retailtech/openpi/openpi-server
+  tag: "lean-v5"
+  pullPolicy: Always
+
+# サーバー設定
+server:
+  args: "policy:checkpoint --policy.config=piper_1016_pi0 --policy.dir=/app/checkpoints/piper_1016_pi0/99999"
+  port: 8000
+  dataHome: "/openpi_assets"
+
+# デバッグモード
+debug:
+  sleep: true  # true の場合、サーバーは起動せず sleep infinity になる
+
+# GKE Autopilot GPU ノード自動起動
+nodeSelector:
+  cloud.google.com/gke-accelerator: nvidia-l4
+
+# Init container (GKE: usually not needed)
+init:
+  enabled: false
+  image:
+    repository: us-central1-docker.pkg.dev/iret-ag-kddi-retailtech/openpi/openpi-server
+    tag: "lean-v5"
+
+# チェックポイント設定
+checkpoint:
+  enabled: false
+  mountPath: /app/checkpoints
+  # storageMethod オプション: "pvc", "configMap", "hostPath", "gcs"
+  storageMethod: "hostPath"
+  
+  # hostPath 設定（GDC Connected 推奨）
+  hostPath:
+    path: "/data/openpi/checkpoints"
+    type: "Directory"
+  
+  # GCS 設定（initContainer でダウンロード）
+  # GKE/GDC 環境で推奨
+  gcs:
+    # Your GCS bucket name (without gs:// prefix)
+    bucket: "iret-ag-kddi-retailtech-openpi-checkpoints"
+    # Path within the bucket to the checkpoint directory
+    path: "piper_1016_pi0/50000"
+    # emptyDir size limit for downloaded checkpoints
+    sizeLimit: "50Gi"
+
+# リソース設定（GKE Autopilot 最適化）
+resources:
+  limits:
+    nvidia.com/gpu-pod-NVIDIA_L4: 1
+  requests:
+    nvidia.com/gpu-pod-NVIDIA_L4: 1
+
+# サービス設定
+service:
+  type: ClusterIP
+  port: 8000

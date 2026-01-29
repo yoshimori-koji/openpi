@@ -89,6 +89,9 @@ def create_policy(args: Args) -> _policy.Policy:
     """Create a policy from the given arguments."""
     match args.policy:
         case Checkpoint():
+            config = _config.get_config(args.policy.config)
+            logging.info(f"Action dimensions (DoF): {config.model.action_dim}")  
+            logging.info(f"Action horizon: {config.model.action_horizon}")
             return _policy_config.create_trained_policy(
                 _config.get_config(args.policy.config), args.policy.dir, default_prompt=args.default_prompt
             )

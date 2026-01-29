@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openpi-inference
+  labels:
+    app: openpi-inference
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: openpi-inference
+  template:
+    metadata:
+      labels:
+        app: openpi-inference
+    spec:
+      # dnsPolicy and dnsConfig removed to allow proper kubectl port-forward functionality
+      # Use default dnsPolicy for cluster DNS resolution
+      initContainers:
+      {{- if .Values.init.enabled }}
+        - name: network-setup
+          image: "{{ .Values.init.image.repository }}:{{ .Values.init.image.tag }}"
+          command: ["sh", "-c"]
+          args:
+            - |
+              ip route del default || true
+              ip route add default via 10.0.16.1 dev aext0
+              ip route add 10.96.0.0/12 via 169.254.1.1 dev eth0
+              ip route add 172.16.0.0/16 via 169.254.1.1 dev eth0
+              ip route add 192.168.204.0/24 via 169.254.1.1 dev eth0
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN"]
+      {{- end }}
+      {{- if and .Values.checkpoint.enabled (eq .Values.checkpoint.storageMethod "gcs") }}
+        - name: download-checkpoint
+          image: google/cloud-sdk:alpine
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "Downloading checkpoint from GCS..."
+              gsutil -m rsync -r gs://{{ .Values.checkpoint.gcs.bucket }}/{{ .Values.checkpoint.gcs.path }} {{ .Values.checkpoint.mountPath }}/{{ .Values.checkpoint.gcs.path }}
+              echo "Download complete."
+          volumeMounts:
+          - name: checkpoints
+            mountPath: {{ .Values.checkpoint.mountPath }}
+      {{- end }}
+      containers:
+      - name: openpi-server
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- if .Values.debug.sleep }}
+        command: ["/bin/sleep"]
+        args: ["infinity"]
+        {{- end }}
+        env:
+        - name: SERVER_ARGS
+          value: {{ .Values.server.args | quote }}
+        - name: OPENPI_DATA_HOME
+          value: {{ .Values.server.dataHome | quote }}
+        - name: IS_DOCKER
+          value: "true"
+        ports:
+        - name: http
+          containerPort: {{ .Values.server.port }}
+          protocol: TCP
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+        {{- if .Values.checkpoint.enabled }}
+        volumeMounts:
+        - name: checkpoints
+          mountPath: {{ .Values.checkpoint.mountPath }}
+          readOnly: true
+        {{- end }}
+      {{- if .Values.checkpoint.enabled }}
+      volumes:
+      {{- if eq .Values.checkpoint.storageMethod "pvc" }}
+      - name: checkpoints
+        persistentVolumeClaim:
+          claimName: {{ .Values.checkpoint.pvc.name }}
+      {{- else if eq .Values.checkpoint.storageMethod "configMap" }}
+      - name: checkpoints
+        configMap:
+          name: openpi-checkpoints
+      {{- else if eq .Values.checkpoint.storageMethod "hostPath" }}
+      - name: checkpoints
+        hostPath:
+          path: {{ .Values.checkpoint.hostPath.path }}
+          type: {{ .Values.checkpoint.hostPath.type | default "Directory" }}
+      {{- else if eq .Values.checkpoint.storageMethod "gcs" }}
+      - name: checkpoints
+        emptyDir:
+          sizeLimit: {{ .Values.checkpoint.gcs.sizeLimit | default "50Gi" }}
+      {{- end }}
+      {{- end }}
